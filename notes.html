@@ -3,25 +3,50 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>TabPurpose Notes</title>
+    <title>TabPurpose Dashboard</title>
     <link rel="stylesheet" href="notes.css">
   </head>
   <body>
-    <main class="notes-shell">
-      <header class="notes-header">
+    <main class="dashboard-shell">
+      <header class="dashboard-header">
         <div>
           <p class="eyebrow">TabPurpose</p>
-          <h1>All notes</h1>
+          <h1>Dashboard</h1>
         </div>
-        <button id="refreshButton" class="secondary-button" type="button">Refresh</button>
+        <div class="header-actions">
+          <button id="exportJsonButton" class="secondary-button" type="button">Export JSON</button>
+          <button id="exportCsvButton" class="secondary-button" type="button">Export CSV</button>
+          <button id="importButton" class="secondary-button" type="button">Import JSON</button>
+          <button id="refreshButton" class="primary-button" type="button">Refresh</button>
+          <input id="importFile" type="file" accept="application/json,.json" hidden>
+        </div>
       </header>
 
-      <section id="emptyState" class="empty-state" hidden>
-        <h2>No saved notes</h2>
-        <p>Use the extension popup on a normal web page to save a tab purpose.</p>
+      <section class="toolbar">
+        <input id="searchInput" type="search" placeholder="Search notes, titles, URLs, labels, windows">
+        <select id="filterInput">
+          <option value="all">All tabs and notes</option>
+          <option value="with-notes">Tabs with notes</option>
+          <option value="without-notes">Open tabs without notes</option>
+          <option value="older-24h">Tabs older than 24h</option>
+          <option value="active">Active notes</option>
+          <option value="paused">Paused notes</option>
+          <option value="done">Done notes</option>
+          <option value="archived">Archived notes</option>
+          <option value="closed">Saved notes from closed tabs</option>
+          <option value="due">Due or scheduled follow-up</option>
+        </select>
+        <button id="clearArchivedButton" class="danger-button" type="button">Clear archived</button>
       </section>
 
-      <section id="notesList" class="notes-list" aria-live="polite"></section>
+      <section id="summaryBar" class="summary-bar" aria-live="polite"></section>
+
+      <section id="emptyState" class="empty-state" hidden>
+        <h2>No matching tabs or notes</h2>
+        <p>Change the filter or save a purpose note from the popup.</p>
+      </section>
+
+      <section id="windowsList" class="windows-list" aria-live="polite"></section>
     </main>
     <script src="notes.js"></script>
   </body>

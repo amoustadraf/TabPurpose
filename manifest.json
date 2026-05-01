@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "TabPurpose",
-  "description": "Add local purpose notes to Chrome tabs and surface them with badges and title prefixes.",
-  "version": "0.1.0",
+  "description": "Manage local purpose notes for tabs, windows, cleanup, search, and recovery.",
+  "version": "0.2.0",
   "permissions": ["activeTab", "scripting", "storage", "tabs"],
   "action": {
     "default_title": "TabPurpose",
@@ -10,6 +10,29 @@
   },
   "background": {
     "service_worker": "background.js"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Y",
+        "mac": "Command+Shift+Y"
+      },
+      "description": "Add or edit purpose for current tab"
+    },
+    "open-dashboard": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+U",
+        "mac": "Command+Shift+U"
+      },
+      "description": "Open TabPurpose dashboard"
+    },
+    "mark-tab-done": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+D",
+        "mac": "Command+Shift+D"
+      },
+      "description": "Mark current tab as done"
+    }
   },
   "content_scripts": [
     {

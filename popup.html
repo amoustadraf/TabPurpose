@@ -13,13 +13,16 @@
           <p class="eyebrow">TabPurpose</p>
           <h1>Current tab</h1>
         </div>
-        <button id="openNotesButton" class="icon-button" type="button" title="Open all notes" aria-label="Open all notes">
-          <span aria-hidden="true">All</span>
+        <button id="openDashboardButton" class="icon-button" type="button" title="Open dashboard" aria-label="Open dashboard">
+          <span aria-hidden="true">Dash</span>
         </button>
       </header>
 
       <section id="tabCard" class="tab-card" aria-live="polite">
-        <div class="note-indicator" id="noteIndicator" hidden>Note saved</div>
+        <div class="state-row">
+          <span class="note-indicator" id="noteIndicator" hidden>Saved</span>
+          <span class="stale-indicator" id="staleIndicator" hidden>Older than 24h</span>
+        </div>
         <h2 id="tabTitle">Loading current tab...</h2>
         <a id="tabUrl" href="#" target="_blank" rel="noreferrer"></a>
       </section>
@@ -27,13 +30,50 @@
       <form id="noteForm" class="note-form">
         <label for="noteInput">Purpose note</label>
         <textarea id="noteInput" rows="5" maxlength="240" placeholder="Example: check Vercel logs later"></textarea>
+
+        <div class="template-row" id="templateRow" aria-label="Quick note templates"></div>
+
+        <div class="grid-row">
+          <label>
+            Label
+            <select id="labelInput">
+              <option value="">None</option>
+              <option>Research</option>
+              <option>Coding</option>
+              <option>Client</option>
+              <option>Learning</option>
+              <option>Outloop</option>
+              <option>Personal</option>
+              <option>To read</option>
+              <option>Debug</option>
+            </select>
+          </label>
+          <label>
+            Status
+            <select id="statusInput">
+              <option value="active">Active</option>
+              <option value="paused">Paused</option>
+              <option value="done">Done</option>
+              <option value="archived">Archived</option>
+            </select>
+          </label>
+        </div>
+
+        <label>
+          Follow up
+          <input id="dueInput" type="datetime-local">
+        </label>
+
         <div class="form-meta">
           <span id="charCount">0/240</span>
+          <span id="lastSaved">Not saved</span>
           <span id="statusMessage" role="status" aria-live="polite"></span>
         </div>
+
         <div class="button-row">
           <button id="saveButton" class="primary-button" type="submit">Save</button>
-          <button id="clearButton" class="secondary-button" type="button">Clear</button>
+          <button id="doneButton" class="secondary-button" type="button">Done</button>
+          <button id="clearButton" class="danger-button" type="button">Clear</button>
         </div>
       </form>
     </main>
