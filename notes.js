@@ -2,9 +2,9 @@ const NOTES_KEY = "notesByUrl";
 const TAB_NOTES_KEY = "tabNotes";
 const WINDOW_PURPOSES_KEY = "windowPurposes";
 const DAY_MS = 24 * 60 * 60 * 1000;
+const WINDOW_PURPOSE_SAVE_DELAY = 600;
 
 const elements = {
-  clearArchivedButton: document.getElementById("clearArchivedButton"),
   emptyState: document.getElementById("emptyState"),
   exportCsvButton: document.getElementById("exportCsvButton"),
   exportJsonButton: document.getElementById("exportJsonButton"),
@@ -24,6 +24,7 @@ let dashboardState = {
   windows: [],
   windowPurposes: {}
 };
+const purposeTimers = new Map();
 
 document.addEventListener("DOMContentLoaded", renderDashboard);
 elements.refreshButton.addEventListener("click", renderDashboard);
@@ -33,7 +34,6 @@ elements.exportJsonButton.addEventListener("click", exportJson);
 elements.exportCsvButton.addEventListener("click", exportCsv);
 elements.importButton.addEventListener("click", () => elements.importFile.click());
 elements.importFile.addEventListener("change", importJson);
-elements.clearArchivedButton.addEventListener("click", clearArchived);
 
 async function renderDashboard() {
   dashboardState = await loadDashboardState();
@@ -90,7 +90,7 @@ function buildRows({ notes, tabNotes, tabs }) {
   }
 
   for (const [normalizedUrl, note] of Object.entries(notes)) {
-    if (seenUrls.has(normalizedUrl)) {
+    if (seenUrls.has(normalizedUrl) || !note.note) {
       continue;
     }
 
@@ -103,7 +103,7 @@ function buildRows({ notes, tabNotes, tabs }) {
       tab: null,
       title: stripPurposePrefix(note.title || note.originalTitle || "Closed tab"),
       url: note.url || normalizedUrl,
-      windowId: note.windowId || "closed"
+      windowId: "closed"
     });
   }
 
@@ -145,7 +145,7 @@ function createWindowSection(group) {
 
   const titleWrap = document.createElement("div");
   const title = document.createElement("h2");
-  title.textContent = group.id === "closed" ? "Closed or not currently open" : `Window ${group.id}`;
+  title.textContent = group.id === "closed" ? "Saved notes from closed tabs" : `Window ${group.id}`;
 
   const counts = document.createElement("p");
   counts.className = "window-counts";
@@ -153,28 +153,16 @@ function createWindowSection(group) {
 
   titleWrap.append(title, counts);
 
-  const purposeWrap = document.createElement("div");
-  purposeWrap.className = "window-purpose";
-
   const purposeInput = document.createElement("input");
+  purposeInput.className = "window-purpose-input";
   purposeInput.type = "text";
   purposeInput.maxLength = 160;
-  purposeInput.placeholder = group.id === "closed" ? "Archive bucket" : "Window purpose";
+  purposeInput.placeholder = group.id === "closed" ? "Closed tabs" : "What is this window for?";
   purposeInput.value = group.purpose.purpose || "";
   purposeInput.disabled = group.id === "closed";
+  purposeInput.addEventListener("input", () => scheduleWindowPurposeSave(group.id, purposeInput.value.trim()));
 
-  const savePurposeButton = document.createElement("button");
-  savePurposeButton.className = "secondary-button";
-  savePurposeButton.type = "button";
-  savePurposeButton.textContent = "Save";
-  savePurposeButton.disabled = group.id === "closed";
-  savePurposeButton.addEventListener("click", async () => {
-    await saveWindowPurpose(group.id, purposeInput.value.trim());
-    await renderDashboard();
-  });
-
-  purposeWrap.append(purposeInput, savePurposeButton);
-  header.append(titleWrap, purposeWrap);
+  header.append(titleWrap, purposeInput);
   section.appendChild(header);
 
   const list = document.createElement("div");
@@ -190,7 +178,6 @@ function createWindowSection(group) {
 function createTabRow(row, windowPurpose) {
   const item = document.createElement("article");
   item.className = "tab-row";
-  item.dataset.status = row.note?.status || "none";
   if (row.ageMs > DAY_MS) {
     item.classList.add("is-stale");
   }
@@ -206,17 +193,11 @@ function createTabRow(row, windowPurpose) {
 
   const badges = document.createElement("div");
   badges.className = "badges";
-  if (row.note?.label) {
-    badges.appendChild(createBadge(row.note.label, "label"));
-  }
-  if (row.note?.status) {
-    badges.appendChild(createBadge(statusLabel(row.note.status), row.note.status));
+  if (row.note?.note) {
+    badges.appendChild(createBadge("Note saved", "note"));
   }
   if (row.ageMs > DAY_MS) {
     badges.appendChild(createBadge(formatAge(row.ageMs), "stale"));
-  }
-  if (row.note?.dueAt) {
-    badges.appendChild(createBadge(`Due ${formatShortDate(row.note.dueAt)}`, isOverdue(row.note.dueAt) ? "overdue" : "due"));
   }
   if (!row.isOpen) {
     badges.appendChild(createBadge("Closed", "closed"));
@@ -246,15 +227,15 @@ function createTabRow(row, windowPurpose) {
 
   actions.append(
     createActionButton("Open", "secondary-button", () => openRow(row)),
-    createActionButton("Edit", "primary-button", () => editRow(row)),
-    createActionButton("Done", "secondary-button", () => updateRowStatus(row, "done")),
-    createActionButton("Pause", "secondary-button", () => updateRowStatus(row, "paused")),
-    createActionButton("Archive", "secondary-button", () => updateRowStatus(row, "archived")),
-    createActionButton("Delete", "danger-button", () => deleteRow(row))
+    createActionButton(row.note?.note ? "Edit note" : "Add note", "primary-button", () => editRow(row))
   );
 
+  if (row.note?.note) {
+    actions.appendChild(createActionButton("Remove note", "danger-button", () => deleteRow(row)));
+  }
+
   if (row.isOpen) {
-    actions.appendChild(createActionButton("Close tab", "danger-button", () => closeRowTab(row)));
+    actions.appendChild(createActionButton("Close tab", "secondary-button", () => closeRowTab(row)));
   }
 
   item.append(main, actions);
@@ -288,14 +269,16 @@ async function openRow(row) {
 }
 
 async function editRow(row) {
-  const nextNote = prompt("Edit purpose note", row.note?.note || "");
+  const nextNote = prompt("Purpose note", row.note?.note || "");
   if (nextNote === null) {
     return;
   }
 
   const note = nextNote.trim();
   if (!note) {
-    await deleteRow(row);
+    if (row.note?.note) {
+      await deleteRow(row);
+    }
     return;
   }
 
@@ -303,11 +286,11 @@ async function editRow(row) {
   const now = new Date().toISOString();
   const previous = row.note || upgradeNote(null, row.normalizedUrl);
   notes[row.normalizedUrl] = {
-    ...previous,
+    id: previous.id,
     createdAt: previous.createdAt || now,
     note,
     normalizedUrl: row.normalizedUrl,
-    status: previous.status || "active",
+    originalTitle: previous.originalTitle || row.title,
     tabId: row.tab?.id || previous.tabId || null,
     title: row.title,
     updatedAt: now,
@@ -319,35 +302,7 @@ async function editRow(row) {
   if (row.isOpen && row.tab?.id) {
     await chrome.tabs.sendMessage(row.tab.id, {
       type: "TABPURPOSE_APPLY_NOTE",
-      label: notes[row.normalizedUrl].label,
-      note,
-      status: notes[row.normalizedUrl].status
-    }).catch(() => {});
-    await chrome.runtime.sendMessage({ type: "TABPURPOSE_UPDATE_BADGE", tabId: row.tab.id });
-  }
-
-  await renderDashboard();
-}
-
-async function updateRowStatus(row, status) {
-  if (!row.note?.note) {
-    return;
-  }
-
-  const notes = await getNotes();
-  notes[row.normalizedUrl] = {
-    ...row.note,
-    status,
-    updatedAt: new Date().toISOString()
-  };
-  await chrome.storage.local.set({ [NOTES_KEY]: notes });
-
-  if (row.isOpen && row.tab?.id) {
-    await chrome.tabs.sendMessage(row.tab.id, {
-      type: "TABPURPOSE_APPLY_NOTE",
-      label: notes[row.normalizedUrl].label,
-      note: notes[row.normalizedUrl].note,
-      status
+      note
     }).catch(() => {});
     await chrome.runtime.sendMessage({ type: "TABPURPOSE_UPDATE_BADGE", tabId: row.tab.id });
   }
@@ -356,7 +311,7 @@ async function updateRowStatus(row, status) {
 }
 
 async function deleteRow(row) {
-  if (!row.note?.note || !confirm("Delete this purpose note?")) {
+  if (!row.note?.note || !confirm("Remove this purpose note?")) {
     return;
   }
 
@@ -376,32 +331,34 @@ async function closeRowTab(row) {
   await renderDashboard();
 }
 
-async function saveWindowPurpose(windowId, purpose) {
-  const result = await chrome.storage.local.get(WINDOW_PURPOSES_KEY);
-  const purposes = result[WINDOW_PURPOSES_KEY] || {};
-  const now = new Date().toISOString();
-  purposes[String(windowId)] = {
-    createdAt: purposes[String(windowId)]?.createdAt || now,
-    purpose,
-    updatedAt: now,
-    windowId
-  };
-  await chrome.storage.local.set({ [WINDOW_PURPOSES_KEY]: purposes });
+function scheduleWindowPurposeSave(windowId, purpose) {
+  clearTimeout(purposeTimers.get(String(windowId)));
+  purposeTimers.set(String(windowId), setTimeout(async () => {
+    await saveWindowPurpose(windowId, purpose);
+  }, WINDOW_PURPOSE_SAVE_DELAY));
 }
 
-async function clearArchived() {
-  if (!confirm("Delete all archived notes?")) {
+async function saveWindowPurpose(windowId, purpose) {
+  if (windowId === "closed") {
     return;
   }
 
-  const notes = await getNotes();
-  for (const [normalizedUrl, note] of Object.entries(notes)) {
-    if (note.status === "archived") {
-      delete notes[normalizedUrl];
-    }
+  const result = await chrome.storage.local.get(WINDOW_PURPOSES_KEY);
+  const purposes = result[WINDOW_PURPOSES_KEY] || {};
+  const now = new Date().toISOString();
+
+  if (!purpose) {
+    delete purposes[String(windowId)];
+  } else {
+    purposes[String(windowId)] = {
+      createdAt: purposes[String(windowId)]?.createdAt || now,
+      purpose,
+      updatedAt: now,
+      windowId
+    };
   }
-  await chrome.storage.local.set({ [NOTES_KEY]: notes });
-  await renderDashboard();
+
+  await chrome.storage.local.set({ [WINDOW_PURPOSES_KEY]: purposes });
 }
 
 async function exportJson() {
@@ -416,9 +373,9 @@ async function exportJson() {
 
 async function exportCsv() {
   const notes = await getNotes();
-  const rows = [["note", "status", "label", "title", "url", "windowId", "dueAt", "createdAt", "updatedAt"]];
+  const rows = [["note", "title", "url", "windowId", "createdAt", "updatedAt"]];
   for (const note of Object.values(notes)) {
-    rows.push([note.note, note.status, note.label, note.title, note.url, note.windowId, note.dueAt, note.createdAt, note.updatedAt]);
+    rows.push([note.note, note.title, note.url, note.windowId, note.createdAt, note.updatedAt]);
   }
 
   const csv = rows.map((row) => row.map(csvCell).join(",")).join("\n");
@@ -463,16 +420,14 @@ async function importJson(event) {
 
 function renderSummary(rows, filteredRows, state) {
   const openTabs = rows.filter((row) => row.isOpen);
-  const withNotes = rows.filter((row) => row.note?.note && row.note.status !== "archived");
+  const withNotes = rows.filter((row) => row.note?.note);
   const stale = openTabs.filter((row) => row.ageMs > DAY_MS);
   const noWindowPurpose = state.windows.filter((window) => !state.windowPurposes[String(window.id)]?.purpose).length;
-  const due = rows.filter((row) => row.note?.dueAt && isOverdue(row.note.dueAt));
 
   elements.summaryBar.replaceChildren(
     createSummaryItem("Open tabs", openTabs.length),
     createSummaryItem("Purpose notes", withNotes.length),
     createSummaryItem("Older than 24h", stale.length),
-    createSummaryItem("Overdue", due.length),
     createSummaryItem("Windows without purpose", noWindowPurpose),
     createSummaryItem("Showing", filteredRows.length)
   );
@@ -498,8 +453,7 @@ function matchesFilter(row) {
   if (filter === "without-notes") return row.isOpen && !row.note?.note;
   if (filter === "older-24h") return row.isOpen && row.ageMs > DAY_MS;
   if (filter === "closed") return !row.isOpen && Boolean(row.note?.note);
-  if (filter === "due") return Boolean(row.note?.dueAt);
-  return row.note?.status === filter;
+  return true;
 }
 
 function matchesSearch(row) {
@@ -513,8 +467,6 @@ function matchesSearch(row) {
     row.title,
     row.url,
     row.note?.note,
-    row.note?.label,
-    row.note?.status,
     windowPurpose
   ].some((value) => String(value || "").toLowerCase().includes(query));
 }
@@ -563,14 +515,10 @@ function upgradeNote(record, normalizedUrl) {
   return {
     id: record?.id || createId(),
     createdAt: record?.createdAt || now,
-    dueAt: record?.dueAt || "",
-    label: record?.label || "",
     note: record?.note || "",
     normalizedUrl,
     originalTitle: record?.originalTitle || record?.title || "",
-    status: record?.status || "active",
     tabId: typeof record?.tabId === "number" ? record.tabId : null,
-    template: record?.template || "",
     title: record?.title || "",
     updatedAt: record?.updatedAt || now,
     url: record?.url || normalizedUrl,
@@ -579,9 +527,10 @@ function upgradeNote(record, normalizedUrl) {
 }
 
 function hasCurrentNoteShape(record) {
+  const keys = ["id", "createdAt", "note", "normalizedUrl", "originalTitle", "tabId", "title", "updatedAt", "url", "windowId"];
   return Boolean(record)
-    && ["id", "createdAt", "dueAt", "label", "note", "normalizedUrl", "originalTitle", "status", "tabId", "template", "title", "updatedAt", "url", "windowId"]
-      .every((key) => Object.prototype.hasOwnProperty.call(record, key));
+    && Object.keys(record).length === keys.length
+    && keys.every((key) => Object.prototype.hasOwnProperty.call(record, key));
 }
 
 function createWindowPurpose(windowId) {
@@ -604,7 +553,7 @@ function normalizeUrl(url) {
 }
 
 function stripPurposePrefix(title) {
-  return String(title || "").replace(/^\[[^\]]*TP[^\]]*\]\s*/u, "");
+  return String(title || "").replace(/^(?:\[TP(?::| [^\]]*:)[^\]]*\]\s*)+/u, "");
 }
 
 function createId() {
@@ -637,20 +586,6 @@ function formatShortDate(value) {
   } catch {
     return value;
   }
-}
-
-function isOverdue(value) {
-  return value && new Date(value).getTime() < Date.now();
-}
-
-function statusLabel(status) {
-  const labels = {
-    active: "Active",
-    archived: "Archived",
-    done: "Done",
-    paused: "Paused"
-  };
-  return labels[status] || "Saved";
 }
 
 function csvCell(value) {

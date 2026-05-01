@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #f7f8fb;
   --panel: #ffffff;
   --text: #151922;
@@ -35,7 +35,7 @@ select {
 }
 
 .dashboard-shell {
-  width: min(1180px, calc(100% - 32px));
+  width: min(1120px, calc(100% - 32px));
   margin: 0 auto;
   padding: 32px 0;
 }
@@ -97,7 +97,7 @@ h3 {
 }
 
 .toolbar {
-  grid-template-columns: minmax(260px, 1fr) 240px auto;
+  grid-template-columns: minmax(260px, 1fr) 240px;
   align-items: center;
   margin-bottom: 14px;
 }
@@ -123,7 +123,7 @@ button:focus-visible {
 
 .summary-bar {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 18px;
 }
@@ -173,10 +173,8 @@ button:focus-visible {
   font-size: 13px;
 }
 
-.window-purpose {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
+.window-purpose-input {
+  justify-self: end;
 }
 
 .tab-list {
@@ -184,7 +182,7 @@ button:focus-visible {
 }
 
 .tab-row {
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) 310px;
   align-items: start;
   padding: 14px 16px;
 }
@@ -224,16 +222,12 @@ button:focus-visible {
   font-weight: 700;
 }
 
-.badge-stale,
-.badge-overdue,
-.badge-paused {
+.badge-stale {
   background: var(--warning-soft);
   color: var(--warning);
 }
 
-.badge-archived,
-.badge-closed,
-.badge-done {
+.badge-closed {
   background: #edf0f3;
   color: #68737d;
 }
@@ -332,29 +326,5 @@ input:disabled {
 
   .summary-bar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #101418;
-    --panel: #171d23;
-    --text: #edf2f7;
-    --muted: #a4afbb;
-    --line: #2d3742;
-    --accent: #4fb7a9;
-    --accent-strong: #8be0d4;
-    --accent-soft: #15342f;
-    --warning: #f0a95d;
-    --warning-soft: #332315;
-    --danger: #ff8b8b;
-    --danger-soft: #351b1b;
-  }
-
-  .badge-archived,
-  .badge-closed,
-  .badge-done {
-    background: #25303a;
-    color: #b5bec8;
   }
 }

@@ -2,7 +2,6 @@ const NOTES_KEY = "notesByUrl";
 const TAB_NOTES_KEY = "tabNotes";
 const WINDOW_PURPOSES_KEY = "windowPurposes";
 
-const MESSAGE_APPLY_NOTE = "TABPURPOSE_APPLY_NOTE";
 const MESSAGE_CLEAR_NOTE = "TABPURPOSE_CLEAR_NOTE";
 const MESSAGE_DELETE_NOTE = "TABPURPOSE_DELETE_NOTE";
 const MESSAGE_GET_NOTE_FOR_URL = "TABPURPOSE_GET_NOTE_FOR_URL";
@@ -21,10 +20,6 @@ chrome.runtime.onStartup.addListener(() => {
 chrome.commands.onCommand.addListener((command) => {
   if (command === "open-dashboard") {
     chrome.tabs.create({ url: chrome.runtime.getURL("notes.html") });
-  }
-
-  if (command === "mark-tab-done") {
-    markActiveTabDone();
   }
 });
 
@@ -137,31 +132,6 @@ async function rememberTab(tab) {
   await chrome.storage.local.set({ [TAB_NOTES_KEY]: tabNotes });
 }
 
-async function markActiveTabDone() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.url || !isSupportedPage(tab.url)) {
-    return;
-  }
-
-  const normalizedUrl = normalizeUrl(tab.url);
-  const notes = await getNotes();
-  const existing = upgradeNote(notes[normalizedUrl], normalizedUrl);
-  if (!existing.note) {
-    return;
-  }
-
-  notes[normalizedUrl] = {
-    ...existing,
-    status: "done",
-    tabId: tab.id,
-    windowId: tab.windowId,
-    updatedAt: new Date().toISOString()
-  };
-  await chrome.storage.local.set({ [NOTES_KEY]: notes });
-  await sendTitleMessage(tab.id, MESSAGE_APPLY_NOTE, notes[normalizedUrl]);
-  await updateBadgeForTab(tab.id, tab);
-}
-
 async function updateAllBadges() {
   const tabs = await chrome.tabs.query({});
   await Promise.all(tabs.map((tab) => updateBadgeForTab(tab.id, tab)));
@@ -174,26 +144,20 @@ async function updateBadgeForTab(tabId, knownTab) {
 
   const tab = knownTab || await safeGetTab(tabId);
   const record = tab?.url ? await getNoteForUrl(tab.url) : null;
-  const hasNote = Boolean(record?.note && record.status !== "archived");
-  const isPaused = record?.status === "paused";
-  const isDone = record?.status === "done";
+  const hasNote = Boolean(record?.note);
   const hasStaleTab = await isTabStale(tabId);
 
-  let text = "";
-  let color = "#666666";
-  if (hasNote) {
-    text = isDone ? "D" : isPaused ? "P" : hasStaleTab ? "!" : "N";
-    color = isDone ? "#68737d" : isPaused ? "#8a5a11" : hasStaleTab ? "#b54708" : "#176f66";
-  } else if (hasStaleTab) {
-    text = "!";
-    color = "#b54708";
-  }
-
-  await chrome.action.setBadgeText({ tabId, text });
-  await chrome.action.setBadgeBackgroundColor({ tabId, color });
+  await chrome.action.setBadgeText({
+    tabId,
+    text: hasNote ? "N" : hasStaleTab ? "!" : ""
+  });
+  await chrome.action.setBadgeBackgroundColor({
+    tabId,
+    color: hasNote ? "#176f66" : "#b54708"
+  });
   await chrome.action.setTitle({
     tabId,
-    title: hasNote ? `TabPurpose: ${record.note}` : hasStaleTab ? "TabPurpose: stale tab without a note" : "TabPurpose"
+    title: hasNote ? `TabPurpose: ${record.note}` : hasStaleTab ? "TabPurpose: older tab without a note" : "TabPurpose"
   });
 }
 
@@ -232,7 +196,7 @@ async function getNotes() {
 
   for (const [normalizedUrl, record] of Object.entries(notes)) {
     const upgraded = upgradeNote(record, normalizedUrl);
-    if (upgraded !== record) {
+    if (!hasCurrentNoteShape(record)) {
       notes[normalizedUrl] = upgraded;
       changed = true;
     }
@@ -273,23 +237,18 @@ async function deleteNoteByUrl(normalizedUrl) {
       return;
     }
 
-    await sendTitleMessage(tab.id, MESSAGE_CLEAR_NOTE);
+    await sendClearMessage(tab.id);
     await updateBadgeForTab(tab.id, tab);
   }));
 }
 
-async function sendTitleMessage(tabId, type, record = null) {
+async function sendClearMessage(tabId) {
   if (typeof tabId !== "number") {
     return;
   }
 
   try {
-    await chrome.tabs.sendMessage(tabId, {
-      type,
-      label: record?.label || "",
-      note: record?.note || "",
-      status: record?.status || "active"
-    });
+    await chrome.tabs.sendMessage(tabId, { type: MESSAGE_CLEAR_NOTE });
   } catch {
     // The tab may not have a content script, for example restricted pages or pages loaded before install.
   }
@@ -297,25 +256,25 @@ async function sendTitleMessage(tabId, type, record = null) {
 
 function upgradeNote(record, normalizedUrl) {
   const now = new Date().toISOString();
-  const next = {
+  return {
     id: record?.id || createId(),
     createdAt: record?.createdAt || now,
-    dueAt: record?.dueAt || "",
-    label: record?.label || "",
     note: record?.note || "",
     normalizedUrl,
     originalTitle: record?.originalTitle || record?.title || "",
-    status: record?.status || "active",
     tabId: typeof record?.tabId === "number" ? record.tabId : null,
-    template: record?.template || "",
     title: record?.title || "",
     updatedAt: record?.updatedAt || now,
     url: record?.url || normalizedUrl,
     windowId: typeof record?.windowId === "number" ? record.windowId : null
   };
+}
 
-  const sameShape = record && Object.keys(next).every((key) => Object.prototype.hasOwnProperty.call(record, key));
-  return sameShape ? record : next;
+function hasCurrentNoteShape(record) {
+  const keys = ["id", "createdAt", "note", "normalizedUrl", "originalTitle", "tabId", "title", "updatedAt", "url", "windowId"];
+  return Boolean(record)
+    && Object.keys(record).length === keys.length
+    && keys.every((key) => Object.prototype.hasOwnProperty.call(record, key));
 }
 
 function createId() {
@@ -337,5 +296,5 @@ function isSupportedPage(url) {
 }
 
 function stripPurposePrefix(title) {
-  return String(title || "").replace(/^\[[^\]]*TP[^\]]*\]\s*/u, "");
+  return String(title || "").replace(/^(?:\[TP(?::| [^\]]*:)[^\]]*\]\s*)+/u, "");
 }

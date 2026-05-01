@@ -1,36 +1,46 @@
 # TabPurpose
 
-TabPurpose is a private local Chrome extension for managing why tabs and windows are open. It is built for the common workflow where a browser window becomes a temporary workspace and the purpose of individual tabs gets forgotten after a day or two.
+TabPurpose is a private local Chrome extension for remembering why tabs and windows are open. It is intentionally simple: write a short purpose note for a tab, then review your open tabs in a window dashboard.
 
 Everything is stored locally with `chrome.storage.local`. There is no backend, account, analytics, or third-party dependency.
 
 ## Features
 
-- Manifest V3 extension with a popup and dashboard.
-- Purpose notes for the current tab.
-- Window-level purpose notes in the dashboard.
-- Local URL-based persistence so notes survive browser restarts.
+- Manifest V3 Chrome extension.
+- Popup for the active tab.
+- Current tab title and URL display.
+- Purpose note textarea.
+- Manual Save button.
+- Autosave after typing.
+- Remove note button.
+- Last saved timestamp.
+- Local URL-based persistence across browser restarts.
 - Session tab tracking by `tabId`, including first-seen and last-seen timestamps.
-- Statuses: `Active`, `Paused`, `Done`, and `Archived`.
-- Labels: `Research`, `Coding`, `Client`, `Learning`, `Outloop`, `Personal`, `To read`, and `Debug`.
-- Quick note templates for repeated patterns.
-- Autosave after typing, plus manual Save, Done, and Clear buttons.
-- Badge states:
-  - `N` for a tab with an active note.
-  - `P` for paused.
-  - `D` for done.
-  - `!` for stale tabs older than 24 hours.
-- Title-prefix workaround for supported pages, for example `[TP Research: HealthOPM ICP] LinkedIn`.
+- Extension badge:
+  - `N` when the current tab has a note.
+  - `!` when a tab has been open for more than 24 hours and has no note.
+- Tab title prefix workaround, for example `[TP: check Vercel logs later] Dashboard`.
+- Prefix cleanup when a note is removed.
 - Dashboard grouped by Chrome window.
-- Dashboard filters for notes, missing notes, stale tabs, statuses, due follow-ups, and closed saved notes.
-- Search across note text, titles, URLs, labels, statuses, and window purposes.
-- Actions to open, edit, mark done, pause, archive, delete, or close tabs.
-- JSON export/import and CSV export.
-- Dark mode via system color preference.
+- Window purpose field for each open window.
+- Dashboard search across notes, titles, URLs, and window purposes.
+- Dashboard filters:
+  - All tabs and notes.
+  - Tabs with notes.
+  - Open tabs without notes.
+  - Tabs older than 24h.
+  - Saved notes from closed tabs.
+- Dashboard summary counts.
+- Dashboard actions:
+  - Open.
+  - Add/Edit note.
+  - Remove note.
+  - Close tab.
+- JSON export/import.
+- CSV export.
 - Keyboard shortcuts:
   - `Ctrl+Shift+Y`: open the popup for the current tab.
   - `Ctrl+Shift+U`: open the dashboard.
-  - `Ctrl+Shift+D`: mark the current tab as done.
 
 ## Load as an unpacked extension
 
@@ -47,21 +57,18 @@ If Chrome reports a shortcut conflict, open `chrome://extensions/shortcuts` and 
 1. Open a normal `http` or `https` page.
 2. Click the TabPurpose extension icon.
 3. Enter a short purpose note.
-4. Optionally choose a label, status, or follow-up time.
-5. Click `Save`, or just pause briefly for autosave.
-6. Use `Done` when the tab's task is complete.
-7. Use `Clear` to delete the note.
+4. Click `Save`, or pause briefly for autosave.
+5. Use `Remove note` to delete the note.
 
 ## Use the dashboard
 
-1. Click `Dash` in the popup, or press `Ctrl+Shift+U`.
-2. Add a purpose to each open Chrome window.
+1. Click `Dashboard` in the popup, or press `Ctrl+Shift+U`.
+2. Add a short purpose to each open Chrome window.
 3. Review open tabs grouped by window.
 4. Filter to tabs without notes or tabs older than 24 hours.
 5. Search for text such as `vercel`, `healthcare`, or `outreach`.
-6. Mark tabs as Done, Paused, or Archived.
-7. Close tabs directly from the dashboard when they are no longer needed.
-8. Export JSON for backup or CSV for review.
+6. Use Open, Add/Edit note, Remove note, or Close tab.
+7. Export JSON for backup or CSV for review.
 
 ## Known limitations
 
@@ -71,7 +78,7 @@ Title prefixing only works on normal web pages where content scripts can run. It
 
 Chrome does not expose the true original creation time for tabs that existed before the extension was installed or reloaded. For those tabs, TabPurpose starts tracking age when the extension first sees them.
 
-Notes are still primarily URL-based. This is simple and reliable for persistence, but if the same exact URL is open in multiple windows, those tabs share the same saved note.
+Notes are primarily URL-based. If the same exact URL is open in multiple windows, those tabs share the same saved note.
 
 ## Development
 

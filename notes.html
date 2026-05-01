@@ -23,20 +23,14 @@
       </header>
 
       <section class="toolbar">
-        <input id="searchInput" type="search" placeholder="Search notes, titles, URLs, labels, windows">
+        <input id="searchInput" type="search" placeholder="Search notes, titles, URLs, windows">
         <select id="filterInput">
           <option value="all">All tabs and notes</option>
           <option value="with-notes">Tabs with notes</option>
           <option value="without-notes">Open tabs without notes</option>
           <option value="older-24h">Tabs older than 24h</option>
-          <option value="active">Active notes</option>
-          <option value="paused">Paused notes</option>
-          <option value="done">Done notes</option>
-          <option value="archived">Archived notes</option>
           <option value="closed">Saved notes from closed tabs</option>
-          <option value="due">Due or scheduled follow-up</option>
         </select>
-        <button id="clearArchivedButton" class="danger-button" type="button">Clear archived</button>
       </section>
 
       <section id="summaryBar" class="summary-bar" aria-live="polite"></section>

@@ -3,31 +3,17 @@ const TAB_NOTES_KEY = "tabNotes";
 const MAX_NOTE_LENGTH = 240;
 const AUTOSAVE_DELAY = 700;
 
-const QUICK_TEMPLATES = [
-  "Research this later",
-  "Debug this issue",
-  "Use as source",
-  "Follow up",
-  "Compare options",
-  "Add to outreach tracker",
-  "Check pricing"
-];
-
 const state = {
   activeTab: null,
-  normalizedUrl: "",
-  existingRecord: null,
+  autosaveTimer: null,
   hasNote: false,
   initialized: false,
-  autosaveTimer: null
+  normalizedUrl: ""
 };
 
 const elements = {
   charCount: document.getElementById("charCount"),
   clearButton: document.getElementById("clearButton"),
-  doneButton: document.getElementById("doneButton"),
-  dueInput: document.getElementById("dueInput"),
-  labelInput: document.getElementById("labelInput"),
   lastSaved: document.getElementById("lastSaved"),
   noteForm: document.getElementById("noteForm"),
   noteIndicator: document.getElementById("noteIndicator"),
@@ -35,26 +21,19 @@ const elements = {
   openDashboardButton: document.getElementById("openDashboardButton"),
   saveButton: document.getElementById("saveButton"),
   staleIndicator: document.getElementById("staleIndicator"),
-  statusInput: document.getElementById("statusInput"),
   statusMessage: document.getElementById("statusMessage"),
   tabCard: document.getElementById("tabCard"),
   tabTitle: document.getElementById("tabTitle"),
-  tabUrl: document.getElementById("tabUrl"),
-  templateRow: document.getElementById("templateRow")
+  tabUrl: document.getElementById("tabUrl")
 };
 
 document.addEventListener("DOMContentLoaded", init);
 elements.noteForm.addEventListener("submit", handleSave);
 elements.clearButton.addEventListener("click", handleClear);
-elements.doneButton.addEventListener("click", markDone);
 elements.noteInput.addEventListener("input", handleEditableInput);
-elements.labelInput.addEventListener("change", handleEditableInput);
-elements.statusInput.addEventListener("change", handleEditableInput);
-elements.dueInput.addEventListener("change", handleEditableInput);
 elements.openDashboardButton.addEventListener("click", openDashboard);
 
 async function init() {
-  renderTemplates();
   setControlsEnabled(false);
 
   try {
@@ -72,7 +51,7 @@ async function init() {
     elements.tabUrl.href = tab.url;
 
     if (!isSupportedPage(tab.url)) {
-      showStatus("Restricted page.");
+      showStatus("Notes are unavailable on this page.");
       elements.noteInput.placeholder = "Chrome pages and extension pages cannot be annotated.";
       return;
     }
@@ -80,15 +59,11 @@ async function init() {
     await rememberTabSeen(tab);
     const notes = await getNotes();
     const existing = upgradeNote(notes[state.normalizedUrl], state.normalizedUrl, tab);
-    state.existingRecord = existing.note ? existing : null;
 
     elements.noteInput.value = existing.note || "";
-    elements.labelInput.value = existing.label || "";
-    elements.statusInput.value = existing.status || "active";
-    elements.dueInput.value = toDatetimeLocal(existing.dueAt || "");
     elements.lastSaved.textContent = existing.updatedAt ? `Saved ${formatShortDate(existing.updatedAt)}` : "Not saved";
 
-    renderNoteState(Boolean(existing.note), existing.status);
+    renderNoteState(Boolean(existing.note));
     await renderStaleState(tab.id);
     updateCharCount();
     setControlsEnabled(true);
@@ -104,7 +79,7 @@ async function handleSave(event) {
   await saveCurrentNote({ source: "manual" });
 }
 
-async function saveCurrentNote({ source = "autosave", forceStatus = "" } = {}) {
+async function saveCurrentNote({ source = "autosave" } = {}) {
   clearTimeout(state.autosaveTimer);
 
   const note = elements.noteInput.value.trim();
@@ -125,13 +100,11 @@ async function saveCurrentNote({ source = "autosave", forceStatus = "" } = {}) {
     const now = new Date().toISOString();
     const previous = upgradeNote(notes[state.normalizedUrl], state.normalizedUrl, state.activeTab);
     const record = {
-      ...previous,
-      dueAt: fromDatetimeLocal(elements.dueInput.value),
-      label: elements.labelInput.value,
+      id: previous.id,
+      createdAt: previous.createdAt || now,
       note,
       normalizedUrl: state.normalizedUrl,
       originalTitle: previous.originalTitle || stripPurposePrefix(state.activeTab.title || ""),
-      status: forceStatus || elements.statusInput.value || "active",
       tabId: state.activeTab.id,
       title: stripPurposePrefix(state.activeTab.title || ""),
       updatedAt: now,
@@ -145,10 +118,8 @@ async function saveCurrentNote({ source = "autosave", forceStatus = "" } = {}) {
     await notifyTab("TABPURPOSE_APPLY_NOTE", record);
     await updateCurrentBadge();
 
-    state.existingRecord = record;
-    elements.statusInput.value = record.status;
     elements.lastSaved.textContent = `Saved ${formatShortDate(record.updatedAt)}`;
-    renderNoteState(true, record.status);
+    renderNoteState(true);
     showStatus(source === "manual" ? "Saved." : "Autosaved.");
   } catch (error) {
     console.error(error);
@@ -162,7 +133,7 @@ async function handleClear() {
     return;
   }
 
-  if (state.hasNote && !confirm("Delete this tab purpose note?")) {
+  if (state.hasNote && !confirm("Remove this tab purpose note?")) {
     return;
   }
 
@@ -173,27 +144,18 @@ async function handleClear() {
     });
 
     if (response?.ok === false) {
-      throw new Error(response.error || "Delete failed.");
+      throw new Error(response.error || "Remove failed.");
     }
 
     elements.noteInput.value = "";
-    elements.labelInput.value = "";
-    elements.statusInput.value = "active";
-    elements.dueInput.value = "";
     elements.lastSaved.textContent = "Not saved";
-    state.existingRecord = null;
     updateCharCount();
-    renderNoteState(false, "active");
-    showStatus("Cleared.");
+    renderNoteState(false);
+    showStatus("Removed.");
   } catch (error) {
     console.error(error);
-    showStatus("Clear failed.");
+    showStatus("Remove failed.");
   }
-}
-
-async function markDone() {
-  elements.statusInput.value = "done";
-  await saveCurrentNote({ source: "manual", forceStatus: "done" });
 }
 
 function handleEditableInput() {
@@ -211,21 +173,6 @@ function handleEditableInput() {
 
 async function openDashboard() {
   await chrome.tabs.create({ url: chrome.runtime.getURL("notes.html") });
-}
-
-function renderTemplates() {
-  for (const template of QUICK_TEMPLATES) {
-    const button = document.createElement("button");
-    button.className = "template-button";
-    button.type = "button";
-    button.textContent = template;
-    button.addEventListener("click", () => {
-      elements.noteInput.value = template;
-      handleEditableInput();
-      elements.noteInput.focus();
-    });
-    elements.templateRow.appendChild(button);
-  }
 }
 
 async function getNotes() {
@@ -261,7 +208,6 @@ async function rememberTabNote(tabId, record) {
     ...tabNotes[String(tabId)],
     note: record.note,
     normalizedUrl: record.normalizedUrl,
-    status: record.status,
     updatedAt: record.updatedAt
   };
   await chrome.storage.local.set({ [TAB_NOTES_KEY]: tabNotes });
@@ -274,9 +220,7 @@ async function notifyTab(type, record = {}) {
 
   const payload = {
     type,
-    label: record.label || "",
-    note: record.note || "",
-    status: record.status || "active"
+    note: record.note || ""
   };
 
   try {
@@ -313,18 +257,16 @@ async function renderStaleState(tabId) {
   elements.staleIndicator.hidden = !isStale;
 }
 
-function renderNoteState(hasNote, status) {
+function renderNoteState(hasNote) {
   state.hasNote = hasNote;
   elements.tabCard.classList.toggle("has-note", hasNote);
-  elements.tabCard.dataset.status = status || "active";
   elements.noteIndicator.hidden = !hasNote;
-  elements.noteIndicator.textContent = hasNote ? statusLabel(status) : "Saved";
 }
 
 function setControlsEnabled(enabled) {
-  for (const element of [elements.noteInput, elements.saveButton, elements.clearButton, elements.doneButton, elements.labelInput, elements.statusInput, elements.dueInput]) {
-    element.disabled = !enabled;
-  }
+  elements.noteInput.disabled = !enabled;
+  elements.saveButton.disabled = !enabled;
+  elements.clearButton.disabled = !enabled;
 }
 
 function showUnavailable(message) {
@@ -348,14 +290,10 @@ function upgradeNote(record, normalizedUrl, tab) {
   return {
     id: record?.id || createId(),
     createdAt: record?.createdAt || now,
-    dueAt: record?.dueAt || "",
-    label: record?.label || "",
     note: record?.note || "",
     normalizedUrl,
     originalTitle: record?.originalTitle || record?.title || stripPurposePrefix(tab?.title || ""),
-    status: record?.status || "active",
     tabId: typeof record?.tabId === "number" ? record.tabId : tab?.id || null,
-    template: record?.template || "",
     title: record?.title || stripPurposePrefix(tab?.title || ""),
     updatedAt: record?.updatedAt || "",
     url: record?.url || tab?.url || normalizedUrl,
@@ -382,25 +320,7 @@ function isSupportedPage(url) {
 }
 
 function stripPurposePrefix(title) {
-  return String(title || "").replace(/^\[[^\]]*TP[^\]]*\]\s*/u, "");
-}
-
-function toDatetimeLocal(value) {
-  if (!value) {
-    return "";
-  }
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-
-  const offsetDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-  return offsetDate.toISOString().slice(0, 16);
-}
-
-function fromDatetimeLocal(value) {
-  return value ? new Date(value).toISOString() : "";
+  return String(title || "").replace(/^(?:\[TP(?::| [^\]]*:)[^\]]*\]\s*)+/u, "");
 }
 
 function formatShortDate(value) {
@@ -414,14 +334,4 @@ function formatShortDate(value) {
   } catch {
     return value;
   }
-}
-
-function statusLabel(status) {
-  const labels = {
-    active: "Active",
-    archived: "Archived",
-    done: "Done",
-    paused: "Paused"
-  };
-  return labels[status] || "Saved";
 }
