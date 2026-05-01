@@ -82,6 +82,7 @@ function buildRows({ notes, tabNotes, tabs }) {
       isOpen: true,
       note: noteRecord,
       normalizedUrl,
+      supported: isSupportedPage(tab.url || ""),
       tab,
       title: stripPurposePrefix(tab.title || session.title || "Untitled tab"),
       url: tab.url || session.url || normalizedUrl,
@@ -100,6 +101,7 @@ function buildRows({ notes, tabNotes, tabs }) {
       isOpen: false,
       note,
       normalizedUrl,
+      supported: isSupportedPage(note.url || normalizedUrl),
       tab: null,
       title: stripPurposePrefix(note.title || note.originalTitle || "Closed tab"),
       url: note.url || normalizedUrl,
@@ -207,7 +209,7 @@ function createTabRow(row, windowPurpose) {
 
   const noteText = document.createElement("p");
   noteText.className = "note-text";
-  noteText.textContent = row.note?.note || "No purpose note yet.";
+  noteText.textContent = row.note?.note || (row.supported ? "No purpose note yet." : "Notes are unavailable on this page.");
 
   const url = document.createElement("a");
   url.className = "tab-url";
@@ -227,10 +229,11 @@ function createTabRow(row, windowPurpose) {
 
   const primaryActions = document.createElement("div");
   primaryActions.className = "primary-actions";
-  primaryActions.append(
-    createActionButton("Open", "secondary-button", () => openRow(row)),
-    createActionButton(row.note?.note ? "Edit note" : "Add note", "primary-button", () => editRow(row))
-  );
+  primaryActions.appendChild(createActionButton("Open", "secondary-button", () => openRow(row)));
+
+  if (row.supported || row.note?.note) {
+    primaryActions.appendChild(createActionButton(row.note?.note ? "Edit note" : "Add note", "primary-button", () => editRow(row)));
+  }
 
   const secondaryActions = document.createElement("div");
   secondaryActions.className = "secondary-actions";
@@ -276,6 +279,10 @@ async function openRow(row) {
 }
 
 async function editRow(row) {
+  if (!row.supported && !row.note?.note) {
+    return;
+  }
+
   const nextNote = prompt("Purpose note", row.note?.note || "");
   if (nextNote === null) {
     return;
@@ -557,6 +564,10 @@ function normalizeUrl(url) {
   } catch {
     return url;
   }
+}
+
+function isSupportedPage(url) {
+  return /^https?:\/\//i.test(url || "");
 }
 
 function stripPurposePrefix(title) {
