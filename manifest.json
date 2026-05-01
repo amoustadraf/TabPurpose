@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "TabPurpose",
+  "description": "Add local purpose notes to Chrome tabs and surface them with badges and title prefixes.",
+  "version": "0.1.0",
+  "permissions": ["activeTab", "scripting", "storage", "tabs"],
+  "action": {
+    "default_title": "TabPurpose",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

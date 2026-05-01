@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>TabPurpose Notes</title>
+    <link rel="stylesheet" href="notes.css">
+  </head>
+  <body>
+    <main class="notes-shell">
+      <header class="notes-header">
+        <div>
+          <p class="eyebrow">TabPurpose</p>
+          <h1>All notes</h1>
+        </div>
+        <button id="refreshButton" class="secondary-button" type="button">Refresh</button>
+      </header>
+
+      <section id="emptyState" class="empty-state" hidden>
+        <h2>No saved notes</h2>
+        <p>Use the extension popup on a normal web page to save a tab purpose.</p>
+      </section>
+
+      <section id="notesList" class="notes-list" aria-live="polite"></section>
+    </main>
+    <script src="notes.js"></script>
+  </body>
+</html>
