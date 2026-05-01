@@ -54,12 +54,18 @@ select {
   margin-bottom: 18px;
 }
 
-.header-actions,
-.tab-actions {
+.header-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
+}
+
+.header-actions .secondary-button,
+.header-actions .primary-button {
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
 }
 
 .eyebrow {
@@ -182,7 +188,7 @@ button:focus-visible {
 }
 
 .tab-row {
-  grid-template-columns: minmax(0, 1fr) 310px;
+  grid-template-columns: minmax(0, 1fr) 188px;
   align-items: start;
   padding: 14px 16px;
 }
@@ -197,6 +203,31 @@ button:focus-visible {
 
 .tab-main {
   min-width: 0;
+}
+
+.tab-actions {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+}
+
+.primary-actions,
+.secondary-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.primary-actions .primary-button,
+.primary-actions .secondary-button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 10px;
+}
+
+.secondary-actions {
+  gap: 14px;
 }
 
 .title-line {
@@ -266,7 +297,9 @@ button:focus-visible {
 
 .primary-button,
 .secondary-button,
-.danger-button {
+.danger-button,
+.link-button,
+.link-danger-button {
   min-height: 36px;
   border-radius: 8px;
   padding: 0 12px;
@@ -305,6 +338,29 @@ button:focus-visible {
   background: var(--danger-soft);
 }
 
+.link-button,
+.link-danger-button {
+  min-height: 24px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.link-button:hover {
+  color: var(--text);
+}
+
+.link-danger-button {
+  color: var(--danger);
+}
+
+.link-danger-button:hover {
+  color: #7d2424;
+}
+
 button:disabled,
 input:disabled {
   cursor: not-allowed;
@@ -322,6 +378,16 @@ input:disabled {
   .header-actions,
   .tab-actions {
     justify-content: flex-start;
+  }
+
+  .tab-actions {
+    justify-items: start;
+  }
+
+  .primary-actions,
+  .secondary-actions {
+    justify-content: flex-start;
+    width: auto;
   }
 
   .summary-bar {

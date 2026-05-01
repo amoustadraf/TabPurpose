@@ -225,18 +225,25 @@ function createTabRow(row, windowPurpose) {
   const actions = document.createElement("div");
   actions.className = "tab-actions";
 
-  actions.append(
+  const primaryActions = document.createElement("div");
+  primaryActions.className = "primary-actions";
+  primaryActions.append(
     createActionButton("Open", "secondary-button", () => openRow(row)),
     createActionButton(row.note?.note ? "Edit note" : "Add note", "primary-button", () => editRow(row))
   );
 
+  const secondaryActions = document.createElement("div");
+  secondaryActions.className = "secondary-actions";
+
   if (row.note?.note) {
-    actions.appendChild(createActionButton("Remove note", "danger-button", () => deleteRow(row)));
+    secondaryActions.appendChild(createActionButton("Remove note", "link-danger-button", () => deleteRow(row)));
   }
 
   if (row.isOpen) {
-    actions.appendChild(createActionButton("Close tab", "secondary-button", () => closeRowTab(row)));
+    secondaryActions.appendChild(createActionButton("Close tab", "link-button", () => closeRowTab(row)));
   }
+
+  actions.append(primaryActions, secondaryActions);
 
   item.append(main, actions);
   return item;
