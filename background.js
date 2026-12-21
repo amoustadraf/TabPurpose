@@ -2,10 +2,6 @@ const NOTES_KEY = "notesByUrl";
 const TAB_NOTES_KEY = "tabNotes";
 const WINDOW_PURPOSES_KEY = "windowPurposes";
 
-const MESSAGE_CLEAR_NOTE = "TABPURPOSE_CLEAR_NOTE";
-const MESSAGE_DELETE_NOTE = "TABPURPOSE_DELETE_NOTE";
-const MESSAGE_GET_NOTE_FOR_URL = "TABPURPOSE_GET_NOTE_FOR_URL";
-const MESSAGE_UPDATE_BADGE = "TABPURPOSE_UPDATE_BADGE";
 
 chrome.runtime.onInstalled.addListener(() => {
   refreshSessionTabs();
@@ -30,7 +26,8 @@ chrome.tabs.onActivated.addListener(async ({ tabId }) => {
 });
 
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
-  if (changeInfo.url || changeInfo.title || changeInfo.status === "complete") {
+  if (changeInfo.url || changeInfo.status === "complete") {
+    if (changeInfo.url) chrome.tabs.sendMessage(tabId, {type: "refresh"}).catch(() => {});
     await rememberTab(tab);
     await updateBadgeForTab(tabId, tab);
   }
@@ -50,35 +47,53 @@ chrome.windows.onRemoved.addListener(async (windowId) => {
   await chrome.storage.local.set({ [WINDOW_PURPOSES_KEY]: purposes });
 });
 
-chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName === "local" && changes[NOTES_KEY]) {
-    updateAllBadges();
-  }
+
+// Serialize edits from the popup and dashboard, including immediate popup dismissal.
+let pending = Promise.resolve();
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(""))) return;
+  if (!["saveNote", "purpose", "import"].includes(message.type)) return;
+  pending = pending.then(() => save(message))
+    .then(() => respond({ok: true}), () => respond({ok: false}));
+  return true;
 });
 
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.type === MESSAGE_GET_NOTE_FOR_URL) {
-    getNoteForUrl(message.url)
-      .then((noteRecord) => sendResponse({ note: noteRecord?.note || "", record: noteRecord || null }))
-      .catch(() => sendResponse({ note: "", record: null }));
-    return true;
+async function save(message) {
+  const {notesByUrl = {}, windowPurposes = {}} = await chrome.storage.local.get([NOTES_KEY, WINDOW_PURPOSES_KEY]);
+  const {url, note, title, tabId, windowId, purpose} = message;
+  const now = new Date().toISOString();
+  if (message.type === "purpose") {
+    if (purpose) windowPurposes[windowId] = {purpose, windowId, updatedAt: now};
+    else delete windowPurposes[windowId];
+    return chrome.storage.local.set({windowPurposes});
   }
-
-  if (message.type === MESSAGE_UPDATE_BADGE) {
-    updateBadgeForTab(message.tabId || sender.tab?.id)
-      .then(() => sendResponse({ ok: true }))
-      .catch((error) => sendResponse({ ok: false, error: error.message }));
-    return true;
+  if (message.type === "import") {
+    return chrome.storage.local.set({
+      notesByUrl: {...notesByUrl, ...message.notes},
+      windowPurposes: {...windowPurposes, ...message.purposes}
+    });
   }
+  if (!isSupportedPage(url)) throw new Error("Invalid URL");
+  const key = normalizeUrl(url);
+  const previous = notesByUrl[key];
+  if (!note) delete notesByUrl[key];
+  else notesByUrl[key] = {
+    id: previous?.id || crypto.randomUUID(), createdAt: previous?.createdAt || now,
+    updatedAt: now, url, normalizedUrl: key, title, originalTitle: previous?.originalTitle || title,
+    note, tabId: tabId ?? null, windowId: windowId ?? null
+  };
+  await chrome.storage.local.set({notesByUrl});
+}
 
-  if (message.type === MESSAGE_DELETE_NOTE) {
-    deleteNoteByUrl(message.normalizedUrl || normalizeUrl(message.url || ""))
-      .then(() => sendResponse({ ok: true }))
-      .catch((error) => sendResponse({ ok: false, error: error.message }));
-    return true;
+chrome.storage.local.onChanged.addListener(async ({notesByUrl}) => {
+  if (!notesByUrl) return;
+  const {oldValue = {}, newValue = {}} = notesByUrl;
+  for (const tab of await chrome.tabs.query({})) {
+    const key = normalizeUrl(tab.url || "");
+    if (oldValue[key]?.note === newValue[key]?.note) continue;
+    chrome.tabs.sendMessage(tab.id, {type: "refresh"}).catch(() => {});
+    updateBadgeForTab(tab.id, tab).catch(() => {});
   }
-
-  return false;
 });
 
 async function refreshSessionTabs() {
@@ -153,7 +168,7 @@ async function updateBadgeForTab(tabId, knownTab) {
   });
   await chrome.action.setBadgeBackgroundColor({
     tabId,
-    color: hasNote ? "#176f66" : "#b54708"
+    color: hasNote ? "#222222" : "#777777"
   });
   await chrome.action.setTitle({
     tabId,
@@ -185,100 +200,13 @@ async function getNoteForUrl(url) {
   }
 
   const normalizedUrl = normalizeUrl(url);
-  const notes = await getNotes();
-  return notes[normalizedUrl] ? upgradeNote(notes[normalizedUrl], normalizedUrl) : null;
-}
-
-async function getNotes() {
-  const result = await chrome.storage.local.get(NOTES_KEY);
-  const notes = result[NOTES_KEY] || {};
-  let changed = false;
-
-  for (const [normalizedUrl, record] of Object.entries(notes)) {
-    const upgraded = upgradeNote(record, normalizedUrl);
-    if (!hasCurrentNoteShape(record)) {
-      notes[normalizedUrl] = upgraded;
-      changed = true;
-    }
-  }
-
-  if (changed) {
-    await chrome.storage.local.set({ [NOTES_KEY]: notes });
-  }
-
-  return notes;
+  const {notesByUrl: notes = {}} = await chrome.storage.local.get(NOTES_KEY);
+  return notes[normalizedUrl];
 }
 
 async function getTabNotes() {
   const result = await chrome.storage.local.get(TAB_NOTES_KEY);
   return result[TAB_NOTES_KEY] || {};
-}
-
-async function deleteNoteByUrl(normalizedUrl) {
-  if (!normalizedUrl) {
-    return;
-  }
-
-  const notes = await getNotes();
-  delete notes[normalizedUrl];
-  await chrome.storage.local.set({ [NOTES_KEY]: notes });
-
-  const tabNotes = await getTabNotes();
-  for (const [tabId, record] of Object.entries(tabNotes)) {
-    if (record?.normalizedUrl === normalizedUrl) {
-      delete tabNotes[tabId].note;
-    }
-  }
-  await chrome.storage.local.set({ [TAB_NOTES_KEY]: tabNotes });
-
-  const tabs = await chrome.tabs.query({});
-  await Promise.all(tabs.map(async (tab) => {
-    if (normalizeUrl(tab.url || "") !== normalizedUrl) {
-      return;
-    }
-
-    await sendClearMessage(tab.id);
-    await updateBadgeForTab(tab.id, tab);
-  }));
-}
-
-async function sendClearMessage(tabId) {
-  if (typeof tabId !== "number") {
-    return;
-  }
-
-  try {
-    await chrome.tabs.sendMessage(tabId, { type: MESSAGE_CLEAR_NOTE });
-  } catch {
-    // The tab may not have a content script, for example restricted pages or pages loaded before install.
-  }
-}
-
-function upgradeNote(record, normalizedUrl) {
-  const now = new Date().toISOString();
-  return {
-    id: record?.id || createId(),
-    createdAt: record?.createdAt || now,
-    note: record?.note || "",
-    normalizedUrl,
-    originalTitle: record?.originalTitle || record?.title || "",
-    tabId: typeof record?.tabId === "number" ? record.tabId : null,
-    title: record?.title || "",
-    updatedAt: record?.updatedAt || now,
-    url: record?.url || normalizedUrl,
-    windowId: typeof record?.windowId === "number" ? record.windowId : null
-  };
-}
-
-function hasCurrentNoteShape(record) {
-  const keys = ["id", "createdAt", "note", "normalizedUrl", "originalTitle", "tabId", "title", "updatedAt", "url", "windowId"];
-  return Boolean(record)
-    && Object.keys(record).length === keys.length
-    && keys.every((key) => Object.prototype.hasOwnProperty.call(record, key));
-}
-
-function createId() {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function normalizeUrl(url) {

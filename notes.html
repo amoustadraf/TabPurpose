@@ -1,47 +1,46 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>TabPurpose Dashboard</title>
-    <link rel="stylesheet" href="notes.css">
-  </head>
-  <body>
-    <main class="dashboard-shell">
-      <header class="dashboard-header">
-        <div>
-          <p class="eyebrow">TabPurpose</p>
-          <h1>Dashboard</h1>
-        </div>
-        <div class="header-actions">
-          <button id="exportJsonButton" class="secondary-button" type="button">Export JSON</button>
-          <button id="exportCsvButton" class="secondary-button" type="button">Export CSV</button>
-          <button id="importButton" class="secondary-button" type="button">Import JSON</button>
-          <button id="refreshButton" class="primary-button" type="button">Refresh</button>
-          <input id="importFile" type="file" accept="application/json,.json" hidden>
-        </div>
-      </header>
-
-      <section class="toolbar">
-        <input id="searchInput" type="search" placeholder="Search notes, titles, URLs, windows">
-        <select id="filterInput">
-          <option value="all">All tabs and notes</option>
-          <option value="with-notes">Tabs with notes</option>
-          <option value="without-notes">Open tabs without notes</option>
-          <option value="older-24h">Tabs older than 24h</option>
-          <option value="closed">Saved notes from closed tabs</option>
-        </select>
-      </section>
-
-      <section id="summaryBar" class="summary-bar" aria-live="polite"></section>
-
-      <section id="emptyState" class="empty-state" hidden>
-        <h2>No matching tabs or notes</h2>
-        <p>Change the filter or save a purpose note from the popup.</p>
-      </section>
-
-      <section id="windowsList" class="windows-list" aria-live="polite"></section>
-    </main>
-    <script src="notes.js"></script>
-  </body>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notes | TabPurpose</title>
+<link rel="stylesheet" href="popup.css">
+<link rel="stylesheet" href="notes.css">
+<body>
+<aside>
+  <header>
+    <h1>Notes</h1>
+    <button popovertarget="menu" title="More options" aria-label="More options"><img src="icons/ellipsis.svg" alt=""></button>
+    <div id="menu" popover>
+      <button id="backup">Export JSON</button>
+      <button id="csv">Export CSV</button>
+      <button id="restore">Import JSON</button>
+      <input id="file" type="file" accept=".json" hidden>
+    </div>
+  </header>
+  <label><img src="icons/search.svg" alt=""><input type="search" id="search" placeholder="Search" aria-label="Search notes and tabs"></label>
+  <select id="filter" aria-label="View">
+    <option value="notes">All notes</option>
+    <option value="open">Open tabs</option>
+    <option value="missing">Without notes</option>
+    <option value="old">Older than 24 hours</option>
+    <option value="closed">Closed tabs with notes</option>
+  </select>
+  <nav></nav>
+</aside>
+<main>
+  <header>
+    <button id="back" title="Back to list" aria-label="Back to list"><img src="icons/chevron-left.svg" alt=""></button>
+    <button id="open" hidden><span></span><img src="icons/arrow-up-right.svg" alt=""></button>
+    <button id="remove" hidden title="Remove note" aria-label="Remove note"><img src="icons/trash-2.svg" alt=""></button>
+    <button id="close" hidden>Close tab</button>
+  </header>
+  <article>
+    <h2></h2>
+    <textarea id="editor" maxlength="240" placeholder="Why is this tab open?" aria-label="Tab note" hidden></textarea>
+  </article>
+</main>
+<small role="alert"></small>
+<script src="editor.js"></script>
+<script src="notes.js"></script>
+</body>
 </html>

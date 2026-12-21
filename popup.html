@@ -1,46 +1,16 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>TabPurpose</title>
-    <link rel="stylesheet" href="popup.css">
-  </head>
-  <body>
-    <main class="popup-shell">
-      <header class="popup-header">
-        <div>
-          <p class="eyebrow">TabPurpose</p>
-          <h1>Current tab</h1>
-        </div>
-        <button id="openDashboardButton" class="secondary-button compact" type="button">Dashboard</button>
-      </header>
-
-      <section id="tabCard" class="tab-card" aria-live="polite">
-        <div class="state-row">
-          <span class="note-indicator" id="noteIndicator" hidden>Note saved</span>
-          <span class="stale-indicator" id="staleIndicator" hidden>Older than 24h</span>
-        </div>
-        <h2 id="tabTitle">Loading current tab...</h2>
-        <a id="tabUrl" href="#" target="_blank" rel="noreferrer"></a>
-      </section>
-
-      <form id="noteForm" class="note-form">
-        <label for="noteInput">Purpose note</label>
-        <textarea id="noteInput" rows="6" maxlength="240" placeholder="Example: check Vercel logs later"></textarea>
-
-        <div class="form-meta">
-          <span id="charCount">0/240</span>
-          <span id="lastSaved">Not saved</span>
-          <span id="statusMessage" role="status" aria-live="polite"></span>
-        </div>
-
-        <div class="button-row">
-          <button id="saveButton" class="primary-button" type="submit">Save</button>
-          <button id="clearButton" class="danger-button" type="button">Remove note</button>
-        </div>
-      </form>
-    </main>
-    <script src="popup.js"></script>
-  </body>
+<meta charset="utf-8">
+<title>TabPurpose</title>
+<link rel="stylesheet" href="popup.css">
+<body class="popup">
+<header>
+  <strong id="title"></strong>
+  <a href="notes.html" target="_blank" title="Dashboard" aria-label="Dashboard"><img src="icons/notebook.svg" alt=""></a>
+</header>
+<textarea id="editor" maxlength="240" placeholder="Why is this tab open?" aria-label="Tab note" disabled></textarea>
+<small role="alert"></small>
+<script src="editor.js"></script>
+<script src="popup.js"></script>
+</body>
 </html>
