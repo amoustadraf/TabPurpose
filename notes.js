@@ -3,15 +3,47 @@ const nav = $("nav");
 const filter = $("#filter");
 let notes = {}, purposes = {}, ages = {}, tabs = [], selected;
 let version = 0;
+let refreshTimer;
+let needsRefresh = false;
 
-async function load(initial = false) {
+function scheduleRefresh() {
+  needsRefresh = true;
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    // Rebuilding the list while typing would reset the caret.
+    if (document.hidden || document.activeElement.matches("#editor, nav input")) return;
+    needsRefresh = false;
+    load(false, true);
+  }, 120);
+}
+
+for (const event of [chrome.tabs.onCreated, chrome.tabs.onRemoved, chrome.tabs.onMoved, chrome.tabs.onAttached]) {
+  event.addListener(scheduleRefresh);
+}
+chrome.tabs.onUpdated.addListener((id, change) => {
+  if (change.url || change.status === "complete") scheduleRefresh();
+});
+chrome.storage.local.onChanged.addListener(changes => {
+  if (changes.notesByUrl || changes.windowPurposes || changes.tabNotes) scheduleRefresh();
+});
+document.addEventListener("focusout", () => {
+  if (needsRefresh) scheduleRefresh();
+});
+
+async function load(initial = false, automatic = false) {
   const request = ++version;
+  await write({type:"flush"});
   const [all, data] = await Promise.all([
     chrome.tabs.query({}),
     chrome.storage.local.get(["notesByUrl", "windowPurposes", "tabNotes"])
   ]);
   if (request !== version) return;
-  tabs = all.filter(tab => tab.url && !tab.url.startsWith(chrome.runtime.getURL("")));
+  if (automatic && document.activeElement.matches("#editor, nav input")) {
+    needsRefresh = true;
+    return;
+  }
+  tabs = all.filter(tab => tab.url && !tab.url.startsWith(chrome.runtime.getURL("")))
+    .sort((a,b) => a.windowId - b.windowId || a.index - b.index);
   notes = data.notesByUrl || {};
   purposes = data.windowPurposes || {};
   ages = data.tabNotes || {};
@@ -58,6 +90,7 @@ function render() {
       input.value = purpose;
       input.maxLength = 160;
       input.oninput = () => {
+        ++version;
         const value = input.value.trim();
         purposes[tab.windowId] = {purpose:value};
         write({type:"purpose", windowId:tab.windowId, purpose:value}).catch(() => warn("Could not save window name."));
@@ -135,8 +168,13 @@ $("#back").onclick = () => {
 };
 $("#search").oninput = filter.onchange = () => { nav.scrollTop = 0; render(); };
 $("#open").onclick = async () => {
-  const {tab} = selected;
-  if (!tab.id) return chrome.tabs.create({url:tab.url});
+  const {tab, key} = selected;
+  const live = tab.id && await chrome.tabs.get(tab.id).catch(() => null);
+  if (!live || keyFor(live.url || "") !== key) {
+    if (supported(tab.url)) await chrome.tabs.create({url:tab.url});
+    else await load();
+    return;
+  }
   const current = await chrome.tabs.update(tab.id, {active:true});
   await chrome.windows.update(current.windowId, {focused:true});
 };
@@ -155,10 +193,12 @@ $("#close").onclick = async () => {
 
 $("#menu").onclick = () => $("#menu").hidePopover();
 $("#backup").onclick = async () => {
+  await write({type:"flush"});
   const data = await chrome.storage.local.get(["notesByUrl","windowPurposes"]);
   downloadText("tabpurpose-" + dateStamp() + ".json", JSON.stringify({notesByUrl:{}, ...data}, null, 2), "application/json");
 };
 $("#csv").onclick = async () => {
+  await write({type:"flush"});
   const {notesByUrl = {}} = await chrome.storage.local.get("notesByUrl");
   const columns = ["note","title","url","windowId","createdAt","updatedAt"];
   const rows = [columns, ...Object.values(notesByUrl).map(record => columns.map(key => record[key]))];
@@ -205,7 +245,7 @@ function downloadText(filename, text, type) {
   link.href = url;
   link.download = filename;
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function dateStamp() {

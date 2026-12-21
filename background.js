@@ -3,15 +3,16 @@ const TAB_NOTES_KEY = "tabNotes";
 const WINDOW_PURPOSES_KEY = "windowPurposes";
 
 
-chrome.runtime.onInstalled.addListener(() => {
-  refreshSessionTabs();
-  updateAllBadges();
-});
+// Keep read-modify-write operations ordered, even after a failed write.
+let pending = Promise.resolve();
+function enqueue(task) {
+  const result = pending.then(task);
+  pending = result.catch(() => {});
+  return result;
+}
 
-chrome.runtime.onStartup.addListener(() => {
-  refreshSessionTabs();
-  updateAllBadges();
-});
+chrome.runtime.onInstalled.addListener(() => enqueue(() => refreshSessionTabs(false)));
+chrome.runtime.onStartup.addListener(() => enqueue(() => refreshSessionTabs(true)));
 
 chrome.commands.onCommand.addListener((command) => {
   if (command === "open-dashboard") {
@@ -19,41 +20,33 @@ chrome.commands.onCommand.addListener((command) => {
   }
 });
 
-chrome.tabs.onActivated.addListener(async ({ tabId }) => {
-  const tab = await safeGetTab(tabId);
-  await rememberTab(tab);
-  await updateBadgeForTab(tabId, tab);
+chrome.tabs.onActivated.addListener(({tabId}) => {
+  enqueue(async () => track(await safeGetTab(tabId)));
 });
 
-chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
-  if (changeInfo.url || changeInfo.status === "complete") {
-    if (changeInfo.url) chrome.tabs.sendMessage(tabId, {type: "refresh"}).catch(() => {});
-    await rememberTab(tab);
-    await updateBadgeForTab(tabId, tab);
-  }
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (change.url) chrome.tabs.sendMessage(tabId, {type: "refresh"}).catch(() => {});
+  if (change.url || change.status === "complete") enqueue(() => track(tab));
 });
 
-chrome.tabs.onRemoved.addListener(async (tabId) => {
-  const result = await chrome.storage.local.get(TAB_NOTES_KEY);
-  const tabNotes = result[TAB_NOTES_KEY] || {};
-  delete tabNotes[String(tabId)];
-  await chrome.storage.local.set({ [TAB_NOTES_KEY]: tabNotes });
-});
+async function forget(key, id) {
+  const result = await chrome.storage.local.get(key);
+  if (!result[key]?.[id]) return;
+  delete result[key][id];
+  await chrome.storage.local.set(result);
+}
 
-chrome.windows.onRemoved.addListener(async (windowId) => {
-  const result = await chrome.storage.local.get(WINDOW_PURPOSES_KEY);
-  const purposes = result[WINDOW_PURPOSES_KEY] || {};
-  delete purposes[String(windowId)];
-  await chrome.storage.local.set({ [WINDOW_PURPOSES_KEY]: purposes });
-});
+chrome.tabs.onRemoved.addListener(id => enqueue(() => forget(TAB_NOTES_KEY, id)));
+chrome.windows.onRemoved.addListener(id => enqueue(() => forget(WINDOW_PURPOSES_KEY, id)));
 
-
-// Serialize edits from the popup and dashboard, including immediate popup dismissal.
-let pending = Promise.resolve();
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(""))) return;
+  if (message.type === "flush") {
+    pending.then(() => respond({ok: true}));
+    return true;
+  }
   if (!["saveNote", "purpose", "import"].includes(message.type)) return;
-  pending = pending.then(() => save(message))
+  enqueue(() => save(message))
     .then(() => respond({ok: true}), () => respond({ok: false}));
   return true;
 });
@@ -96,60 +89,30 @@ chrome.storage.local.onChanged.addListener(async ({notesByUrl}) => {
   }
 });
 
-async function refreshSessionTabs() {
+async function refreshSessionTabs(newSession) {
   const tabs = await chrome.tabs.query({});
-  const tabNotes = await getTabNotes();
+  const previous = newSession ? {} : await getTabNotes();
+  const tabNotes = {};
   const now = new Date().toISOString();
-  let changed = false;
-
   for (const tab of tabs) {
-    if (!isSupportedPage(tab.url)) {
-      continue;
+    if (isSupportedPage(tab.url)) {
+      tabNotes[tab.id] = {firstSeenAt: previous[tab.id]?.firstSeenAt || now};
     }
-
-    const key = String(tab.id);
-    const previous = tabNotes[key] || {};
-    tabNotes[key] = {
-      ...previous,
-      firstSeenAt: previous.firstSeenAt || now,
-      lastSeenAt: now,
-      normalizedUrl: normalizeUrl(tab.url),
-      title: stripPurposePrefix(tab.title || ""),
-      url: tab.url,
-      windowId: tab.windowId
-    };
-    changed = true;
   }
-
-  if (changed) {
-    await chrome.storage.local.set({ [TAB_NOTES_KEY]: tabNotes });
-  }
+  await chrome.storage.local.set({tabNotes});
+  await Promise.allSettled(tabs.map(tab => updateBadgeForTab(tab.id, tab)));
 }
 
-async function rememberTab(tab) {
-  if (!tab?.id || !isSupportedPage(tab.url)) {
-    return;
+async function track(tab) {
+  if (!tab) return;
+  if (isSupportedPage(tab.url)) {
+    const tabNotes = await getTabNotes();
+    if (!tabNotes[tab.id]) {
+      tabNotes[tab.id] = {firstSeenAt: new Date().toISOString()};
+      await chrome.storage.local.set({tabNotes});
+    }
   }
-
-  const tabNotes = await getTabNotes();
-  const now = new Date().toISOString();
-  const key = String(tab.id);
-  const previous = tabNotes[key] || {};
-  tabNotes[key] = {
-    ...previous,
-    firstSeenAt: previous.firstSeenAt || now,
-    lastSeenAt: now,
-    normalizedUrl: normalizeUrl(tab.url),
-    title: stripPurposePrefix(tab.title || ""),
-    url: tab.url,
-    windowId: tab.windowId
-  };
-  await chrome.storage.local.set({ [TAB_NOTES_KEY]: tabNotes });
-}
-
-async function updateAllBadges() {
-  const tabs = await chrome.tabs.query({});
-  await Promise.all(tabs.map((tab) => updateBadgeForTab(tab.id, tab)));
+  await updateBadgeForTab(tab.id, tab);
 }
 
 async function updateBadgeForTab(tabId, knownTab) {
@@ -160,7 +123,7 @@ async function updateBadgeForTab(tabId, knownTab) {
   const tab = knownTab || await safeGetTab(tabId);
   const record = tab?.url ? await getNoteForUrl(tab.url) : null;
   const hasNote = Boolean(record?.note);
-  const hasStaleTab = await isTabStale(tabId);
+  const hasStaleTab = isSupportedPage(tab?.url) && await isTabStale(tabId);
 
   await chrome.action.setBadgeText({
     tabId,
@@ -221,8 +184,4 @@ function normalizeUrl(url) {
 
 function isSupportedPage(url) {
   return /^https?:\/\//i.test(url || "");
-}
-
-function stripPurposePrefix(title) {
-  return String(title || "").replace(/^(?:\[TP(?::| [^\]]*:)[^\]]*\]\s*)+/u, "");
 }

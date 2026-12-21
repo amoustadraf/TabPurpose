@@ -7,6 +7,7 @@ async function init() {
     editor.placeholder = "Notes are unavailable on this page.";
     return;
   }
+  await write({type:"flush"});
   const {notesByUrl = {}} = await chrome.storage.local.get("notesByUrl");
   bindEditor(tab, notesByUrl[keyFor(tab.url)]?.note || "");
   editor.focus();
