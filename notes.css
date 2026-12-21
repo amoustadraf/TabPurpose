@@ -1,11 +1,11 @@
 body { display: grid; grid-template-columns: clamp(300px, 29%, 390px) minmax(0,1fr); height: 100dvh; }
 aside, main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-aside { background: #f8f8f8; border-right: 1px solid #eee; padding: 20px 14px 0; }
+aside { background: light-dark(#f8f8f8, #202020); border-right: 1px solid light-dark(#eee, #303030); padding: 20px 14px 0; }
 aside header { padding: 0 6px; justify-content: space-between; }
 h1 { font-size: 25px; margin: 0; }
-#menu { inset: 54px auto auto 128px; margin: 0; border: 1px solid #ddd; border-radius: 8px; box-shadow: 0 5px 16px #0001; padding: 5px; }
+#menu { inset: 54px auto auto 128px; margin: 0; border: 1px solid light-dark(#ddd, #444); border-radius: 8px; box-shadow: 0 5px 16px #0001; padding: 5px; }
 #menu button { display: flex; width: 100%; justify-content: start; padding-inline: 14px; }
-label { margin: 16px 4px 10px; display: flex; gap: 8px; align-items:center; background:#ececec; border-radius: 7px; padding: 7px 10px; }
+label { margin: 16px 4px 10px; display: flex; gap: 8px; align-items:center; background:light-dark(#ececec, #2d2d2d); border-radius: 7px; padding: 7px 10px; }
 label img { width: 16px; opacity: .5; }
 input { width: 100%; min-width: 0; padding: 0; }
 label:focus-within { box-shadow: 0 0 0 1px #aaa; }
@@ -14,10 +14,10 @@ select { align-self: start; field-sizing: content; font-weight: 600; font-size: 
 nav { overflow: auto; padding: 5px 3px 24px; }
 nav button { display: block; width: 100%; text-align: left; padding: 12px; border-radius: 7px; margin-bottom: 2px; }
 nav strong, nav span, #open span { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-nav strong { color: #222; font-weight: 600; }
-nav span { font-size: 13px; color: #747474; margin-top: 3px; }
-nav button[aria-current=true] { background: #e6e6e6; }
-nav input, nav p { color: #666; margin: 12px 0 4px; padding: 5px 10px; font-size: 13px; }
+nav strong { color: light-dark(#222, #eee); font-weight: 600; }
+nav span { font-size: 13px; color: light-dark(#666, #bbb); margin-top: 3px; }
+nav button[aria-current=true] { background: light-dark(#e6e6e6, #3b3b3b); }
+nav input, nav p { color: light-dark(#666, #bbb); margin: 12px 0 4px; padding: 5px 10px; font-size: 13px; }
 nav input { font-weight: 600; }
 main header { padding: 19px 24px; min-width: 0; }
 #open { margin-right: auto; min-width: 0; font-size: 13px; }

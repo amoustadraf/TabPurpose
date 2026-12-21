@@ -1,8 +1,15 @@
 * { box-sizing: border-box; }
+:root { color-scheme: light; }
+:root.dark { color-scheme: dark; }
+.dark img { filter: invert(1); }
+.dark ::placeholder { color: #999; }
+#theme { margin-left: auto; margin-right: -6px; }
+#theme img { width: 16px; height: 16px; opacity: .65; }
+#theme:hover img { opacity: 1; }
 body {
   margin: 0;
-  color: #222;
-  background: white;
+  color: light-dark(#222, #eee);
+  background: light-dark(white, #191919);
   font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
 }
 .popup { width: 348px; padding: 14px 18px; }
@@ -16,12 +23,12 @@ button, a, select {
   cursor: pointer;
   padding: 6px;
   border-radius: 5px;
-  color: #555;
+  color: light-dark(#555, #ccc);
   text-decoration: none;
   gap: 7px;
 }
 img { width: 18px; height: 18px; opacity: .8; }
-button:hover, a:hover, select:hover { background: #eee; color: black; }
+button:hover, a:hover, select:hover { background: light-dark(#eee, #333); color: light-dark(black, white); }
 :focus-visible { outline: 2px solid #888; }
 textarea {
   display: block;
@@ -32,6 +39,6 @@ textarea {
   line-height: 1.6;
   outline: none !important;
 }
-.popup textarea { border-top: 1px solid #eee; margin-top: 9px; height: 144px; }
-small { color: #555; }
+.popup textarea { border-top: 1px solid light-dark(#eee, #333); margin-top: 9px; height: 144px; }
+small { color: light-dark(#555, #ccc); }
 [hidden] { display: none !important; }
